@@ -1,5 +1,8 @@
 const express = require("express");
 const cors = require("cors");
+const Joi = require("joi");
+const multer = require("multer");
+const path = require("path");
 const app = express();
 
 app.use(express.static("public"));
@@ -82,9 +85,100 @@ const trailers = [
   }
 ];
 
+/* Anime data */
+const animeList = [
+  {
+    _id: 1,
+    title: "Black Clover",
+    genre: "Action Fantasy",
+    year: 2017,
+    description: "Asta works toward becoming the Wizard King even though he has no magic.",
+    main_image: "black-clover.jpg"
+  },
+  {
+    _id: 2,
+    title: "Frieren",
+    genre: "Fantasy Adventure",
+    year: 2023,
+    description: "Frieren begins a new journey while learning more about her former friends.",
+    main_image: "frieren.jpg"
+  },
+  {
+    _id: 3,
+    title: "My Hero Academia: Vigilantes",
+    genre: "Superhero Action",
+    year: 2025,
+    description: "Everyday heroes protect their neighborhood without official hero licenses.",
+    main_image: "vigilantes.jpg"
+  },
+  {
+    _id: 4,
+    title: "DAN DA DAN",
+    genre: "Supernatural Action",
+    year: 2024,
+    description: "Two students face aliens, spirits, and other strange supernatural threats.",
+    main_image: "dandadan.jpg"
+  }
+];
+
+/* Saves uploaded images */
+const storage = multer.diskStorage({
+  destination: "public/images",
+  filename: (req, file, done) => {
+    done(null, Date.now() + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({
+  storage: storage,
+  fileFilter: (req, file, done) => {
+    if (file.mimetype.startsWith("image/")) {
+      done(null, true);
+    } else {
+      done(new Error("Please choose an image file."));
+    }
+  }
+});
+
+/* Checks anime form data */
+const animeSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(60).required(),
+  genre: Joi.string().trim().min(2).max(40).required(),
+  year: Joi.number().integer().min(1900).max(2100).required(),
+  description: Joi.string().trim().min(10).max(300).required()
+});
+
 /* Sends all trailers */
 app.get("/api/trailers", (req, res) => {
   res.send(trailers);
+});
+
+/* Sends all anime */
+app.get("/api/anime", (req, res) => {
+  res.send(animeList);
+});
+
+/* Adds one anime */
+app.post("/api/anime", upload.single("image"), (req, res) => {
+  const result = animeSchema.validate(req.body);
+
+  if (result.error) {
+    return res.status(400).send({ error: result.error.details[0].message });
+  }
+
+  const anime = {
+    _id: animeList.length + 1,
+    ...result.value,
+    main_image: req.file ? req.file.filename : "anime-placeholder.svg"
+  };
+
+  animeList.push(anime);
+  res.status(201).send(anime);
+});
+
+/* Sends upload errors */
+app.use((error, req, res, next) => {
+  res.status(400).send({ error: error.message });
 });
 
 /* Starts the server */

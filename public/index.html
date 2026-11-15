@@ -10,12 +10,18 @@
   <main>
     <p class="eyebrow">Cozy Corner Server</p>
     <h1>Cozy Corner API</h1>
-    <p>This server provides the trailer information used by the Cozy Corner React site.</p>
+    <p>This server provides anime and trailer information for the Cozy Corner React site.</p>
 
     <section>
-      <h2>Available Request</h2>
+      <h2>Available Requests</h2>
       <a href="api/trailers">GET /api/trailers</a>
       <p>Returns all anime trailers, descriptions, images, release dates, and video links.</p>
+
+      <a href="api/anime">GET /api/anime</a>
+      <p>Returns every anime on the Anime Shelf.</p>
+
+      <p><strong>POST /api/anime</strong></p>
+      <p>Adds a new anime to the Anime Shelf.</p>
     </section>
   </main>
 </body>
