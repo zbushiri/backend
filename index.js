@@ -5,6 +5,7 @@ const multer = require("multer");
 const path = require("path");
 const app = express();
 
+/* Server setup */
 app.use(express.static("public"));
 app.use(express.json());
 app.use(cors());
@@ -123,7 +124,9 @@ const animeList = [
 
 /* Saves uploaded images */
 const storage = multer.diskStorage({
+  /* Stores images with the server images */
   destination: "public/images",
+  /* Gives every uploaded image a unique name */
   filename: (req, file, done) => {
     done(null, Date.now() + path.extname(file.originalname));
   }
@@ -131,6 +134,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage: storage,
+  /* Only accepts image files */
   fileFilter: (req, file, done) => {
     if (file.mimetype.startsWith("image/")) {
       done(null, true);
@@ -160,18 +164,22 @@ app.get("/api/anime", (req, res) => {
 
 /* Adds one anime */
 app.post("/api/anime", upload.single("image"), (req, res) => {
+  /* Joi checks the submitted text */
   const result = animeSchema.validate(req.body);
 
+  /* Stops invalid anime from being added */
   if (result.error) {
     return res.status(400).send({ error: result.error.details[0].message });
   }
 
+  /* Creates the new anime with an ID and image */
   const anime = {
     _id: animeList.length + 1,
     ...result.value,
     main_image: req.file ? req.file.filename : "anime-placeholder.svg"
   };
 
+  /* Saves the anime and returns it to React */
   animeList.push(anime);
   res.status(201).send(anime);
 });
