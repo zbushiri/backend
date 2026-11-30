@@ -173,8 +173,11 @@ app.post("/api/anime", upload.single("image"), (req, res) => {
   }
 
   /* Creates the new anime with an ID and image */
+  const nextId = animeList.length
+    ? Math.max(...animeList.map((anime) => anime._id)) + 1
+    : 1;
   const anime = {
-    _id: animeList.length + 1,
+    _id: nextId,
     ...result.value,
     main_image: req.file ? req.file.filename : "anime-placeholder.svg"
   };
@@ -182,6 +185,47 @@ app.post("/api/anime", upload.single("image"), (req, res) => {
   /* Saves the anime and returns it to React */
   animeList.push(anime);
   res.status(201).send(anime);
+});
+
+/* Edits one anime */
+app.put("/api/anime/:id", upload.single("image"), (req, res) => {
+  const animeId = Number(req.params.id);
+  const animeIndex = animeList.findIndex((anime) => anime._id === animeId);
+
+  /* Makes sure the anime exists */
+  if (animeIndex === -1) {
+    return res.status(404).send({ error: "Anime not found." });
+  }
+
+  /* Uses the same Joi rules as the add form */
+  const result = animeSchema.validate(req.body);
+  if (result.error) {
+    return res.status(400).send({ error: result.error.details[0].message });
+  }
+
+  /* Keeps the old image unless a new one was uploaded */
+  const editedAnime = {
+    _id: animeId,
+    ...result.value,
+    main_image: req.file ? req.file.filename : animeList[animeIndex].main_image
+  };
+
+  animeList[animeIndex] = editedAnime;
+  res.status(200).send(editedAnime);
+});
+
+/* Deletes one anime */
+app.delete("/api/anime/:id", (req, res) => {
+  const animeId = Number(req.params.id);
+  const animeIndex = animeList.findIndex((anime) => anime._id === animeId);
+
+  /* Makes sure the anime exists */
+  if (animeIndex === -1) {
+    return res.status(404).send({ error: "Anime not found." });
+  }
+
+  const deletedAnime = animeList.splice(animeIndex, 1)[0];
+  res.status(200).send(deletedAnime);
 });
 
 /* Sends upload errors */
