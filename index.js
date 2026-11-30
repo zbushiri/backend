@@ -148,7 +148,7 @@ const upload = multer({
 const animeSchema = Joi.object({
   title: Joi.string().trim().min(2).max(60).required(),
   genre: Joi.string().trim().min(2).max(40).required(),
-  year: Joi.number().integer().min(1900).max(2100).required(),
+  year: Joi.number().integer().min(1900).max(2040).required(),
   description: Joi.string().trim().min(10).max(300).required()
 });
 
