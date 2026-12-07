@@ -1,25 +1,14 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
 
-//testdb is name of database, it will automatically make it
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("Connected to mongodb..."))
-  .catch((err) => console.error("could not connect ot mongodb...", err));
+/** Connects the API to the MongoDB database in MONGO_URI. */
+const connectDatabase = async () => {
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is missing.");
+  }
 
-const schema = new mongoose.Schema({
-  name: String,
-});
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log("Connected to MongoDB");
+};
 
-async function createMessage() {
-  const result = await message.save();
-  console.log(result);
-}
-
-//this creates a Message class in our app
-const Message = mongoose.model("Message", schema);
-const message = new Message({
-  name: "Hello World",
-});
-
-createMessage();
+module.exports = connectDatabase;

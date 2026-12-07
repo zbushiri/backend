@@ -3,6 +3,8 @@ const cors = require("cors");
 const Joi = require("joi");
 const multer = require("multer");
 const path = require("path");
+const connectDatabase = require("./db");
+const Anime = require("./models/anime");
 const app = express();
 
 /* Server setup */
@@ -86,10 +88,9 @@ const trailers = [
   }
 ];
 
-/* Anime data */
-const animeList = [
+/* Starter data is added only when the MongoDB collection is empty. */
+const starterAnime = [
   {
-    _id: 1,
     title: "Black Clover",
     genre: "Action Fantasy",
     year: 2017,
@@ -97,7 +98,6 @@ const animeList = [
     main_image: "black-clover.jpg"
   },
   {
-    _id: 2,
     title: "Frieren",
     genre: "Fantasy Adventure",
     year: 2023,
@@ -105,7 +105,6 @@ const animeList = [
     main_image: "frieren.jpg"
   },
   {
-    _id: 3,
     title: "My Hero Academia: Vigilantes",
     genre: "Superhero Action",
     year: 2025,
@@ -113,7 +112,6 @@ const animeList = [
     main_image: "vigilantes.jpg"
   },
   {
-    _id: 4,
     title: "DAN DA DAN",
     genre: "Supernatural Action",
     year: 2024,
@@ -157,13 +155,18 @@ app.get("/api/trailers", (req, res) => {
   res.send(trailers);
 });
 
-/* Sends all anime */
-app.get("/api/anime", (req, res) => {
-  res.send(animeList);
+/* Sends all anime stored in MongoDB. */
+app.get("/api/anime", async (req, res) => {
+  try {
+    const animeList = await Anime.find();
+    res.send(animeList);
+  } catch (error) {
+    res.status(500).send({ error: "Anime could not be loaded." });
+  }
 });
 
-/* Adds one anime */
-app.post("/api/anime", upload.single("image"), (req, res) => {
+/* Validates and saves one anime in MongoDB. */
+app.post("/api/anime", upload.single("image"), async (req, res) => {
   /* Joi checks the submitted text */
   const result = animeSchema.validate(req.body);
 
@@ -172,60 +175,59 @@ app.post("/api/anime", upload.single("image"), (req, res) => {
     return res.status(400).send({ error: result.error.details[0].message });
   }
 
-  /* Creates the new anime with an ID and image */
-  const nextId = animeList.length
-    ? Math.max(...animeList.map((anime) => anime._id)) + 1
-    : 1;
-  const anime = {
-    _id: nextId,
+  const anime = new Anime({
     ...result.value,
     main_image: req.file ? req.file.filename : "anime-placeholder.svg"
-  };
+  });
 
-  /* Saves the anime and returns it to React */
-  animeList.push(anime);
-  res.status(201).send(anime);
+  try {
+    const savedAnime = await anime.save();
+    res.status(201).send(savedAnime);
+  } catch (error) {
+    res.status(500).send({ error: "Anime could not be added." });
+  }
 });
 
-/* Edits one anime */
-app.put("/api/anime/:id", upload.single("image"), (req, res) => {
-  const animeId = Number(req.params.id);
-  const animeIndex = animeList.findIndex((anime) => anime._id === animeId);
-
-  /* Makes sure the anime exists */
-  if (animeIndex === -1) {
-    return res.status(404).send({ error: "Anime not found." });
-  }
-
+/* Validates and edits one anime in MongoDB. */
+app.put("/api/anime/:id", upload.single("image"), async (req, res) => {
   /* Uses the same Joi rules as the add form */
   const result = animeSchema.validate(req.body);
   if (result.error) {
     return res.status(400).send({ error: result.error.details[0].message });
   }
 
-  /* Keeps the old image unless a new one was uploaded */
-  const editedAnime = {
-    _id: animeId,
-    ...result.value,
-    main_image: req.file ? req.file.filename : animeList[animeIndex].main_image
-  };
+  try {
+    /* Keeps the old image unless the user uploads a replacement. */
+    const changes = { ...result.value };
+    if (req.file) changes.main_image = req.file.filename;
 
-  animeList[animeIndex] = editedAnime;
-  res.status(200).send(editedAnime);
+    const editedAnime = await Anime.findByIdAndUpdate(req.params.id, changes, {
+      returnDocument: "after",
+      runValidators: true
+    });
+
+    if (!editedAnime) {
+      return res.status(404).send({ error: "Anime not found." });
+    }
+
+    res.status(200).send(editedAnime);
+  } catch (error) {
+    res.status(400).send({ error: "Anime could not be edited." });
+  }
 });
 
-/* Deletes one anime */
-app.delete("/api/anime/:id", (req, res) => {
-  const animeId = Number(req.params.id);
-  const animeIndex = animeList.findIndex((anime) => anime._id === animeId);
+/* Deletes one anime from MongoDB. */
+app.delete("/api/anime/:id", async (req, res) => {
+  try {
+    const deletedAnime = await Anime.findByIdAndDelete(req.params.id);
+    if (!deletedAnime) {
+      return res.status(404).send({ error: "Anime not found." });
+    }
 
-  /* Makes sure the anime exists */
-  if (animeIndex === -1) {
-    return res.status(404).send({ error: "Anime not found." });
+    res.status(200).send(deletedAnime);
+  } catch (error) {
+    res.status(400).send({ error: "Anime could not be deleted." });
   }
-
-  const deletedAnime = animeList.splice(animeIndex, 1)[0];
-  res.status(200).send(deletedAnime);
 });
 
 /* Sends upload errors */
@@ -233,8 +235,25 @@ app.use((error, req, res, next) => {
   res.status(400).send({ error: error.message });
 });
 
-/* Starts the server */
+/* Connects first so every request can use persistent data. */
 const port = process.env.PORT || 3001;
-app.listen(port, () => {
-  console.log("Server is up and running");
-});
+
+const startServer = async () => {
+  try {
+    await connectDatabase();
+
+    /* Gives a new database the same starter shelf shown in the design. */
+    if (await Anime.countDocuments() === 0) {
+      await Anime.insertMany(starterAnime);
+    }
+
+    app.listen(port, () => {
+      console.log(`Server is running on port ${port}`);
+    });
+  } catch (error) {
+    console.error("Server could not start:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();
